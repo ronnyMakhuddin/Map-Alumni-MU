@@ -61,6 +61,25 @@ export async function ensureSchema() {
   await sql`alter table peta_alumni.alumni add column if not exists unit_nonformal text check (char_length(unit_nonformal) <= 60)`;
   await sql`alter table peta_alumni.alumni alter column unit drop not null`;
   await sql`alter table peta_alumni.alumni add column if not exists negara text not null default 'Indonesia' check (char_length(negara) <= 60)`;
+  await sql`create table if not exists peta_alumni.kegiatan (
+    id bigserial primary key,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    judul text not null check (char_length(judul) between 3 and 140),
+    jenis text not null check (char_length(jenis) <= 40),
+    mulai timestamptz not null,
+    selesai timestamptz,
+    tempat text check (char_length(tempat) <= 160),
+    alamat text check (char_length(alamat) <= 240),
+    lat double precision check (lat between -90 and 90),
+    lng double precision check (lng between -180 and 180),
+    penyelenggara text check (char_length(penyelenggara) <= 120),
+    kontak text check (char_length(kontak) <= 20),
+    tautan text check (char_length(tautan) <= 300),
+    deskripsi text check (char_length(deskripsi) <= 2000),
+    tampil boolean not null default true
+  )`;
+  await sql`create index if not exists kegiatan_mulai_idx on peta_alumni.kegiatan (tampil, mulai)`;
   schemaReady = true;
 }
 
@@ -192,6 +211,56 @@ export function validateAlumni(body, opts = {}) {
   const f = d.lokasi_samar ? 100 : 1e6;
   d.lat = Math.round(d.lat * f) / f;
   d.lng = Math.round(d.lng * f) / f;
+  return { data: d };
+}
+
+// ---------------- KEGIATAN (haul, reuni, kajian, …) ----------------
+export const KEGIATAN_COLS = `id, created_at, updated_at, judul, jenis, mulai, selesai, tempat, alamat, lat, lng,
+  penyelenggara, kontak, tautan, deskripsi, tampil`;
+export const JENIS_KEGIATAN = ['Haul', 'Reuni', 'Kajian', 'Halal bihalal', 'Lainnya'];
+
+function waktu(v) {
+  if (v === undefined || v === null || v === '') return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+export function validateKegiatan(body) {
+  const b = body || {};
+  const d = {
+    judul: str(b.judul, 140),
+    jenis: str(b.jenis, 40),
+    tempat: str(b.tempat, 160),
+    alamat: str(b.alamat, 240),
+    penyelenggara: str(b.penyelenggara, 120),
+    kontak: str(b.kontak, 20),
+    tautan: str(b.tautan, 300),
+    // deskripsi boleh berisi baris baru
+    deskripsi: b.deskripsi == null ? null : String(b.deskripsi).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 2000) || null,
+    tampil: !(b.tampil === false || b.tampil === 'false' || b.tampil === 0)
+  };
+  if (!d.judul || d.judul.length < 3) return { error: 'Judul kegiatan wajib diisi (minimal 3 huruf).' };
+  d.jenis = JENIS_KEGIATAN.find((j) => j.toLowerCase() === String(d.jenis || '').toLowerCase()) || 'Lainnya';
+  const mulai = waktu(b.mulai), selesai = waktu(b.selesai);
+  if (!mulai) return { error: 'Tanggal dan jam mulai wajib diisi.' };
+  if (selesai === undefined) return { error: 'Waktu selesai tidak valid.' };
+  if (selesai && selesai < mulai) return { error: 'Waktu selesai harus setelah waktu mulai.' };
+  d.mulai = mulai.toISOString(); d.selesai = selesai ? selesai.toISOString() : null;
+  const la = String(b.lat ?? '').replace(',', '.').trim(), ln = String(b.lng ?? '').replace(',', '.').trim();
+  if (la || ln) {
+    d.lat = Number(la); d.lng = Number(ln);
+    if (!la || !Number.isFinite(d.lat) || Math.abs(d.lat) > 90) return { error: 'Latitude harus antara -90 dan 90.' };
+    if (!ln || !Number.isFinite(d.lng) || Math.abs(d.lng) > 180) return { error: 'Longitude harus antara -180 dan 180.' };
+    d.lat = Math.round(d.lat * 1e6) / 1e6; d.lng = Math.round(d.lng * 1e6) / 1e6;
+  } else { d.lat = null; d.lng = null; }
+  if (d.kontak) {
+    d.kontak = d.kontak.replace(/[^\d+]/g, '');
+    if (!/^\+?\d{8,16}$/.test(d.kontak)) return { error: 'Nomor WhatsApp kontak tidak valid.' };
+  }
+  if (d.tautan) {
+    if (!/^https?:\/\//i.test(d.tautan)) d.tautan = 'https://' + d.tautan;
+    try { const u = new URL(d.tautan); if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.')) throw 0; d.tautan = u.href; }
+    catch { return { error: 'Tautan tidak valid.' }; }
+  }
   return { data: d };
 }
 

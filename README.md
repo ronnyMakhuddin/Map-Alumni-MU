@@ -8,7 +8,8 @@ Aplikasi web peta sebaran alumni dengan tampilan ala Google Maps dan halaman pem
 - **Privasi**: opsi "Samarkan lokasi (±1 km)" membulatkan koordinat di server sebelum disimpan. Nomor WA opsional.
 - **Ubah/hapus data sendiri** dari perangkat yang sama (token edit disimpan di browser).
 - Tampilan mobile (bottom sheet + bottom nav) dan desktop (panel kiri + rail), statistik per wilayah/unit/asrama/dekade.
-- **Halaman admin** (`/admin.html`, berpassword): kelola data alumni (tambah, ubah, hapus, setujui/sembunyikan, aksi massal, impor & ekspor CSV), unit pendidikan (nama, warna pin, urutan), asrama, persetujuan data baru, dan lokasi pondok.
+- **Info kegiatan & reuni**: agenda haul, reuni, kajian, halal bihalal tampil sebagai penanda kalender di peta dan di menu **Kegiatan** (akan datang & sudah berlangsung). Detail kegiatan berisi waktu, tempat, rute, tombol simpan ke Google Calendar, WhatsApp narahubung, tautan pendaftaran, tautan bagikan (`#k=<id>`), dan jumlah alumni yang tinggal dalam radius 30 km. Kegiatan terdekat muncul di panel Jelajahi.
+- **Halaman admin** (`/admin.html`, berpassword): kelola kegiatan (tambah, ubah, sembunyikan sebagai draf, hapus), kelola data alumni (tambah, ubah, hapus, setujui/sembunyikan, aksi massal, impor & ekspor CSV), unit pendidikan (nama, warna pin, urutan), asrama, persetujuan data baru, dan lokasi pondok.
 
 ## Struktur
 
@@ -17,13 +18,14 @@ public/            Frontend statis (index.html, styles.css, app.js, intro.js, co
 public/admin.html  Halaman admin (admin.js, admin.css)
 api/alumni.js      API publik data alumni (GET/POST/PUT/DELETE)
 api/config.js      API publik daftar unit, asrama, pengaturan
+api/kegiatan.js    API publik agenda kegiatan (GET)
 api/admin.js       API admin (wajib header x-admin-key = ADMIN_KEY)
 api/_lib/db.js     Koneksi Neon, skema, validasi
 scripts/schema.sql Skema tabel (dibuat otomatis oleh API saat pertama dipanggil)
 scripts/dev-server.js Server lokal
 ```
 
-Data disimpan di schema **`peta_alumni`** (tabel `peta_alumni.alumni`), terpisah dari tabel lain di database yang sama.
+Data disimpan di schema **`peta_alumni`** (tabel `peta_alumni.alumni`, `peta_alumni.kegiatan`, `peta_alumni.pengaturan`), terpisah dari tabel lain di database yang sama.
 
 ## Deploy ke Vercel
 
@@ -50,7 +52,7 @@ Wajib: `nama, tahun_lulus, lat, lng`, plus minimal salah satu dari `unit` (forma
 
 ## Mode contoh & lokal
 
-- Tambahkan `?demo=1` di URL untuk melihat aplikasi dengan 180 data contoh (tidak menyentuh database).
+- Tambahkan `?demo=1` di URL untuk melihat aplikasi dengan 180 data alumni dan 4 kegiatan contoh (tidak menyentuh database).
 - Lokal: `npm install` lalu `npm run dev`. Tanpa `DATABASE_URL`, server memakai PGlite (Postgres di memori) dan sandi admin `admin`.
 
 Atribusi peta: © OpenStreetMap contributors, OpenFreeMap, OpenMapTiles, Esri, OpenTopoMap.

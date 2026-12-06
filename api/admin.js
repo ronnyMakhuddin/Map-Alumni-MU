@@ -5,8 +5,12 @@
 //   PUT    ?r=alumni&id=1          ubah data (termasuk status approved)
 //   DELETE ?r=alumni&id=1          hapus data
 //   PATCH  ?r=alumni               aksi massal { ids:[..], aksi:'setujui'|'sembunyikan'|'hapus' }
+//   GET    ?r=kegiatan             semua kegiatan (termasuk yang disembunyikan)
+//   POST   ?r=kegiatan             tambah kegiatan
+//   PUT    ?r=kegiatan&id=1        ubah kegiatan
+//   DELETE ?r=kegiatan&id=1        hapus kegiatan
 //   PUT    ?r=pengaturan           { unit, asrama, perlu_persetujuan, lokasi_pondok, ganti_unit, ganti_asrama }
-import { sql, ADMIN_COLS, ensureSchema, getSettings, validateAlumni, readBody, send, int, str, isAdmin } from './_lib/db.js';
+import { sql, ADMIN_COLS, KEGIATAN_COLS, ensureSchema, getSettings, validateAlumni, validateKegiatan, readBody, send, int, str, isAdmin } from './_lib/db.js';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -84,6 +88,36 @@ export default async function handler(req, res) {
         else if (b.aksi === 'hapus') rows = await sql`delete from peta_alumni.alumni where id = any(${ids}::bigint[]) returning id`;
         else return send(res, 400, { error: 'Aksi tidak dikenal.' });
         return send(res, 200, { diproses: rows.length });
+      }
+    }
+
+    if (r === 'kegiatan') {
+      if (req.method === 'GET') {
+        const rows = await sql.query(`select ${KEGIATAN_COLS} from peta_alumni.kegiatan order by mulai desc limit 5000`);
+        return send(res, 200, { data: rows });
+      }
+      if (req.method === 'POST' || req.method === 'PUT') {
+        if (req.method === 'PUT' && !id) return send(res, 400, { error: 'Parameter id wajib.' });
+        const { data: d, error } = validateKegiatan(await readBody(req));
+        if (error) return send(res, 400, { error });
+        const rows = req.method === 'POST'
+          ? await sql`
+            insert into peta_alumni.kegiatan (judul, jenis, mulai, selesai, tempat, alamat, lat, lng, penyelenggara, kontak, tautan, deskripsi, tampil)
+            values (${d.judul}, ${d.jenis}, ${d.mulai}, ${d.selesai}, ${d.tempat}, ${d.alamat}, ${d.lat}, ${d.lng},
+              ${d.penyelenggara}, ${d.kontak}, ${d.tautan}, ${d.deskripsi}, ${d.tampil})
+            returning id`
+          : await sql`
+            update peta_alumni.kegiatan set judul=${d.judul}, jenis=${d.jenis}, mulai=${d.mulai}, selesai=${d.selesai},
+              tempat=${d.tempat}, alamat=${d.alamat}, lat=${d.lat}, lng=${d.lng}, penyelenggara=${d.penyelenggara},
+              kontak=${d.kontak}, tautan=${d.tautan}, deskripsi=${d.deskripsi}, tampil=${d.tampil}, updated_at=now()
+            where id=${id} returning id`;
+        if (!rows.length) return send(res, 404, { error: 'Kegiatan tidak ditemukan.' });
+        return send(res, req.method === 'POST' ? 201 : 200, { id: rows[0].id });
+      }
+      if (req.method === 'DELETE') {
+        if (!id) return send(res, 400, { error: 'Parameter id wajib.' });
+        await sql`delete from peta_alumni.kegiatan where id=${id}`;
+        return send(res, 200, { deleted: id });
       }
     }
 

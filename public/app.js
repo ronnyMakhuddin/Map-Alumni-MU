@@ -30,6 +30,11 @@
     map: '<svg viewBox="0 0 24 24"><path d="M20.5 3l-.2.1L15 5.1 9 3 3.4 4.9c-.2.1-.4.3-.4.5v15.1c0 .3.2.5.5.5l.2-.1L9 18.9l6 2.1 5.6-1.9c.2-.1.4-.3.4-.5V3.5c0-.3-.2-.5-.5-.5zM15 19l-6-2.1V5l6 2.1z"/></svg>',
     coord: '<svg viewBox="0 0 24 24"><path d="M12 2 4.5 20.3l.7.7L12 18l6.8 3 .7-.7z"/></svg>',
     info: '<svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg>',
+    cal: '<svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14zM7 12h5v5H7z"/></svg>',
+    calAdd: '<svg viewBox="0 0 24 24"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14zm-8-1h2v-3h3v-2h-3v-3h-2v3H8v2h3z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7z"/></svg>',
+    link: '<svg viewBox="0 0 24 24"><path d="M3.9 12a3.1 3.1 0 0 1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7A3.1 3.1 0 0 1 3.9 12zM8 13h8v-2H8zm9-6h-4v1.9h4a3.1 3.1 0 0 1 0 6.2h-4V17h4a5 5 0 0 0 0-10z"/></svg>',
+    text: '<svg viewBox="0 0 24 24"><path d="M14 17H4v2h10zm6-8H4v2h16zM4 15h16v-2H4zM4 5v2h16V5z"/></svg>',
     group: '<svg viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>'
   };
 
@@ -52,11 +57,48 @@
   const fmtKm = (m) => (m < 1000 ? Math.round(m) + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km');
   const fmtCoord = (lat, lng) => `${(+lat).toFixed(5)}, ${(+lng).toFixed(5)}`;
 
+  // ================= KEGIATAN (helpers) =================
+  const JENIS_WARNA = { Haul: '#8E24AA', Reuni: '#E8710A', Kajian: '#0B8043', 'Halal bihalal': '#1A73E8', Lainnya: '#5F6368' };
+  const evColor = (e) => JENIS_WARNA[e.jenis] || JENIS_WARNA.Lainnya;
+  // Tanpa waktu selesai: dianggap berlangsung 4 jam
+  const evEnd = (e) => e.selesai || new Date(e.mulai.getTime() + 4 * 3600e3);
+  const evUpcoming = (e) => evEnd(e) >= new Date();
+  const evOngoing = (e) => e.mulai <= new Date() && evUpcoming(e);
+  const sameDay = (a, b) => a.toDateString() === b.toDateString();
+  const fmtD = (d, o) => d.toLocaleDateString('id-ID', o);
+  const fmtT = (d) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+  function evWhen(e) {
+    const day = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+    if (!e.selesai) return [fmtD(e.mulai, day), 'Mulai ' + fmtT(e.mulai)];
+    if (sameDay(e.mulai, e.selesai)) return [fmtD(e.mulai, day), fmtT(e.mulai).replace(/\s\S+$/, '') + ' – ' + fmtT(e.selesai)];
+    return [fmtD(e.mulai, { day: 'numeric', month: 'short' }) + ' – ' + fmtD(e.selesai, { day: 'numeric', month: 'short', year: 'numeric' }), 'Mulai ' + fmtD(e.mulai, { weekday: 'long' }) + ', ' + fmtT(e.mulai)];
+  }
+  function evRelative(e) {
+    if (evOngoing(e)) return 'Sedang berlangsung';
+    if (!evUpcoming(e)) return 'Sudah berlangsung';
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const d1 = new Date(e.mulai); d1.setHours(0, 0, 0, 0);
+    const n = Math.round((d1 - d0) / 864e5);
+    return n <= 0 ? 'Hari ini' : n === 1 ? 'Besok' : n < 7 ? n + ' hari lagi' : n < 60 ? Math.round(n / 7) + ' minggu lagi' : Math.round(n / 30) + ' bulan lagi';
+  }
+  const evPlace = (e) => [e.tempat, e.alamat].filter(Boolean).join(', ');
+  const evHasLoc = (e) => Number.isFinite(e.lat) && Number.isFinite(e.lng);
+  const dateBadge = (e, big) => `<span class="ev-date${big ? ' big' : ''}" style="--c:${evColor(e)}"><small>${esc(fmtD(e.mulai, { month: 'short' }))}</small><b>${e.mulai.getDate()}</b></span>`;
+  const NEAR_KM = 30;
+  const nearCount = (e) => (evHasLoc(e) ? S.all.filter((a) => L.latLng(a.lat, a.lng).distanceTo([e.lat, e.lng]) <= NEAR_KM * 1000).length : 0);
+  function gcalUrl(e) {
+    const z = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const p = new URLSearchParams({ action: 'TEMPLATE', text: e.judul, dates: z(e.mulai) + '/' + z(evEnd(e)),
+      details: [e.deskripsi, e.tautan, location.origin + location.pathname + '#k=' + e.id].filter(Boolean).join('\n\n'), location: evPlace(e) });
+    return 'https://calendar.google.com/calendar/render?' + p;
+  }
+
   // ================= STATE =================
   const S = {
     all: [], filtered: [], view: 'explore', selected: null, me: null,
     filters: { tahunDari: null, tahunSampai: null, provinsi: new Set(), unit: new Set(), asrama: new Set() },
-    q: '', mine: LS.get('mu_my_entry'), layer: 'default', demo: false, listLimit: 60
+    q: '', mine: LS.get('mu_my_entry'), layer: 'default', demo: false, listLimit: 60,
+    events: [], selEvent: null
   };
 
   // ================= MAP =================
@@ -96,6 +138,37 @@
   }
   addPondok();
 
+  const eventLayer = L.layerGroup().addTo(map);
+  function evIcon(e, sel) {
+    return L.divIcon({ className: '', iconSize: [36, 46], iconAnchor: [18, 46],
+      html: `<div class="ev-pin${sel ? ' sel' : ''}${evUpcoming(e) ? '' : ' past'}" style="--c:${evColor(e)}"><small>${esc(fmtD(e.mulai, { month: 'short' }))}</small><b>${e.mulai.getDate()}</b></div>` });
+  }
+  // Di peta: kegiatan yang akan datang, ditambah kegiatan lampau yang sedang dibuka
+  function renderEventMarkers() {
+    eventLayer.clearLayers();
+    for (const e of S.events) {
+      if (!evHasLoc(e) || !(evUpcoming(e) || S.selEvent === e.id)) continue;
+      L.marker([e.lat, e.lng], { icon: evIcon(e, S.selEvent === e.id), zIndexOffset: S.selEvent === e.id ? 1300 : 1100, title: e.judul })
+        .on('click', () => openEvent(e.id, false)).addTo(eventLayer);
+    }
+    const soon = S.events.some((e) => evUpcoming(e) && e.mulai - Date.now() < 30 * 864e5);
+    $('#evDot').classList.toggle('hidden', !soon);
+  }
+  function normEvent(e) {
+    return { ...e, id: +e.id, mulai: new Date(e.mulai), selesai: e.selesai ? new Date(e.selesai) : null,
+      lat: e.lat == null ? NaN : +e.lat, lng: e.lng == null ? NaN : +e.lng };
+  }
+  function setEvents(list) {
+    const next = list.map(normEvent).sort((a, b) => a.mulai - b.mulai);
+    const sig = (arr) => JSON.stringify(arr);
+    if (S.eventsLoaded && sig(next) === sig(S.events)) return;
+    S.events = next; S.eventsLoaded = true;
+    renderEventMarkers();
+    if (!S.loaded) return;
+    if (S.view === 'event' && !S.events.some((e) => e.id === S.selEvent)) return setView('events');
+    if (S.view === 'events' || S.view === 'event' || S.view === 'explore') { const st = body.scrollTop; renderView(); body.scrollTop = st; }
+  }
+
   function renderMarkers() {
     cluster.clearLayers(); markers.clear();
     const list = S.filtered.map((a) => {
@@ -123,6 +196,8 @@
         if (Array.isArray(rc.data.asrama)) C.asrama = rc.data.asrama;
         if ('lokasi_pondok' in rc.data) { C.lokasiPondok = rc.data.lokasi_pondok; addPondok(); }
       }
+      const ev = await fetch('/api/kegiatan', { cache: 'no-store' }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (ev && Array.isArray(ev.data)) setEvents(ev.data);
       const r = await fetch(API, { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
       const j = await r.json();
@@ -167,6 +242,18 @@
         negara: k[4] || 'Indonesia', provinsi: k[1], kota: k[0], pekerjaan: pick(kerja), instansi: null, whatsapp: null,
         lat: k[2] + (rnd() - .5) * .18, lng: k[3] + (rnd() - .5) * .18, lokasi_samar: true, created_at: new Date().toISOString() };
     });
+    const at = (days, h) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return d.toISOString(); };
+    const pon = C.lokasiPondok || { lat: -7.2575, lng: 112.7521 };
+    setEvents([
+      { id: 1, judul: 'Reuni Akbar Alumni Lintas Angkatan', jenis: 'Reuni', mulai: at(12, 8), selesai: at(12, 15), tempat: 'Aula Utama Pondok', alamat: null, lat: pon.lat, lng: pon.lng,
+        penyelenggara: 'Pengurus Pusat IKAMU', kontak: '6281234567890', tautan: 'https://example.com/daftar-reuni', deskripsi: 'Silaturahmi seluruh alumni.\nAcara: sambutan pengasuh, temu kangen per angkatan, ramah tamah.' },
+      { id: 2, judul: 'Haul Masyayikh Pondok', jenis: 'Haul', mulai: at(30, 19), selesai: null, tempat: 'Masjid Pondok', alamat: null, lat: pon.lat + .002, lng: pon.lng + .002,
+        penyelenggara: 'Keluarga Ndalem', kontak: null, tautan: null, deskripsi: 'Tahlil, khotmil Qur\'an, dan mauidhoh hasanah.' },
+      { id: 3, judul: 'Kajian Rutin Alumni Jabodetabek', jenis: 'Kajian', mulai: at(4, 19), selesai: at(4, 21), tempat: 'Masjid Al-Hikmah', alamat: 'Jakarta Selatan', lat: -6.2615, lng: 106.8106,
+        penyelenggara: 'Korda Jabodetabek', kontak: null, tautan: null, deskripsi: null },
+      { id: 4, judul: 'Halal Bihalal Alumni Malang Raya', jenis: 'Halal bihalal', mulai: at(-60, 9), selesai: at(-60, 12), tempat: 'Rumah Makan Inggil', alamat: 'Malang', lat: -7.9666, lng: 112.6326,
+        penyelenggara: 'Korda Malang', kontak: null, tautan: null, deskripsi: null }
+    ]);
     applyFilters();
   }
 
@@ -309,21 +396,26 @@
   })();
 
   // ================= VIEWS =================
+  const isDetailView = (v) => v === 'detail' || v === 'event';
   function setView(v, opts = {}) {
-    if (S.view === 'form' && v !== 'form') { endPick(true); clearFormMarker(); if (v === 'detail') S.prevView = 'explore'; }
+    if (S.view === 'form' && v !== 'form') { endPick(true); clearFormMarker(); if (isDetailView(v)) S.prevView = 'explore'; }
     S.view = v;
-    $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === (v === 'detail' ? S.prevView || 'explore' : v)));
-    if (v !== 'detail') { S.prevView = v; if (S.selected) { const id = S.selected; S.selected = null; highlight(-1); void id; } }
+    $$('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === (isDetailView(v) ? S.prevView || 'explore' : v)));
+    if (!isDetailView(v)) S.prevView = v;
+    if (v !== 'detail' && S.selected) { S.selected = null; highlight(-1); }
+    if (v !== 'event' && S.selEvent) { S.selEvent = null; renderEventMarkers(); }
     renderView();
     body.scrollTop = 0;
-    if (!opts.keepSheet) setSheet({ explore: 'peek', list: 'full', stats: 'full', form: 'full', detail: 'half' }[v]);
-    if (v !== 'detail' && location.hash) history.replaceState(null, '', location.pathname + location.search);
+    if (!opts.keepSheet) setSheet({ explore: 'peek', list: 'full', stats: 'full', form: 'full', detail: 'half', events: 'half', event: 'half' }[v]);
+    if (!isDetailView(v) && location.hash) history.replaceState(null, '', location.pathname + location.search);
   }
   function renderView() {
     const v = S.view;
     if (v === 'explore') body.innerHTML = viewExplore();
     else if (v === 'list') body.innerHTML = viewList();
     else if (v === 'stats') body.innerHTML = viewStats();
+    else if (v === 'events') body.innerHTML = viewEvents();
+    else if (v === 'event') body.innerHTML = viewEvent();
     else if (v === 'detail') body.innerHTML = viewDetail();
     else if (v === 'form') { if (!$('#alumniForm', body)) { body.innerHTML = viewForm(); bindForm(); } return; }
     bindRows();
@@ -352,7 +444,10 @@
       : S.loadError ? `<h2>Data belum bisa dimuat</h2><p>${esc(S.loadError)}. Muat ulang halaman untuk mencoba lagi.</p>`
       : `<h2>Belum ada alumni di peta ${demoBadge()}</h2><p>Jadilah yang pertama menandai lokasi Anda.</p>`;
     const units = countsMulti(unitsOf, S.filtered);
-    return `<div class="sec-head">${head}</div>
+    const next = S.events.find(evUpcoming);
+    const banner = next ? `<button class="ev-banner" data-ev="${next.id}">${dateBadge(next)}<span class="row-main"><small class="ev-kicker">${esc(next.jenis)} · ${esc(evRelative(next))}</small><b>${esc(next.judul)}</b>
+        <span class="meta">${esc(evPlace(next) || evWhen(next)[0])}</span></span><span class="ev-more" data-go="events">Semua<br/>kegiatan</span></button>` : '';
+    return `<div class="sec-head">${head}</div>${banner}
       <div class="quick">
         <button class="qcard" data-go="list"><b>${S.filtered.length}</b><small>Total alumni</small></button>
         <button class="qcard" data-go="stats"><b>${prov.size}</b><small>Wilayah</small></button>
@@ -383,6 +478,47 @@
       ${bars('asrama', 'Asrama', '#9334E6', 12)}
       <div class="stat-block"><h3>Lulusan per dekade</h3>${decArr.map(([d, n]) => `<div class="bar"><span class="lbl">${d}-an</span><span class="trk"><span class="fil" style="width:${(n / max) * 100}%;background:#0B8043"></span></span><span class="num">${n}</span></div>`).join('') || '<p class="empty">Belum ada data.</p>'}</div>`;
   }
+  function evRowHTML(e) {
+    const rel = evRelative(e), col = evColor(e);
+    return `<li><button class="row ev-row${evUpcoming(e) ? '' : ' past'}" data-ev="${e.id}">${dateBadge(e)}
+      <span class="row-main"><b>${esc(e.judul)}</b>
+        <span class="meta"><span>${esc(e.jenis)}</span><span>${esc(fmtD(e.mulai, { weekday: 'short' }))}, ${esc(fmtT(e.mulai))}</span></span>
+        ${evPlace(e) ? `<span class="meta" style="display:block">${esc(evPlace(e))}</span>` : ''}
+        ${evUpcoming(e) ? `<span class="tag" style="background:${col}1A;color:${col}">${esc(rel)}</span>` : ''}
+      </span></button></li>`;
+  }
+  function viewEvents() {
+    const up = S.events.filter(evUpcoming);
+    const past = S.events.filter((e) => !evUpcoming(e)).reverse().slice(0, 30);
+    return `<div class="sec-head"><h2>Kegiatan alumni ${demoBadge()}</h2><p>Haul, reuni, kajian, dan agenda alumni lainnya</p></div>
+      <p class="fgroup ev-group">Akan datang · ${up.length}</p>
+      ${up.length ? `<ul class="list">${up.map(evRowHTML).join('')}</ul>` : `<div class="empty">${ICON.cal}<p>Belum ada kegiatan terjadwal.<br/>Pantau terus halaman ini.</p></div>`}
+      ${past.length ? `<p class="fgroup ev-group">Sudah berlangsung</p><ul class="list">${past.map(evRowHTML).join('')}</ul>` : ''}`;
+  }
+  function viewEvent() {
+    const e = S.events.find((x) => x.id === S.selEvent); if (!e) return '';
+    const [d1, d2] = evWhen(e);
+    const wa = e.kontak ? e.kontak.replace(/^0/, '62').replace(/^\+/, '') : '';
+    const near = nearCount(e);
+    const up = evUpcoming(e);
+    return `<div class="detail-hero ev-hero" style="--c:${evColor(e)}"><button class="icon-btn detail-close" data-close>${ICON.close}</button>${dateBadge(e, true)}</div>
+      <div class="detail-head"><h2>${esc(e.judul)}</h2><p>${esc(e.jenis)} · ${esc(evRelative(e))}</p></div>
+      <div class="actions">
+        ${evHasLoc(e) ? `<a class="act primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}"><span>${ICON.dir}</span>Rute</a>` : ''}
+        ${up ? `<a class="act" target="_blank" rel="noopener" href="${esc(gcalUrl(e))}"><span>${ICON.calAdd}</span>Kalender</a>` : ''}
+        ${wa ? `<a class="act wa" target="_blank" rel="noopener" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent(`Assalamu'alaikum, saya alumni Mamba'ul Ulum. Ingin bertanya tentang ${e.judul}.`)}"><span>${ICON.wa}</span>Narahubung</a>` : ''}
+        ${e.tautan ? `<a class="act" target="_blank" rel="noopener" href="${esc(e.tautan)}"><span>${ICON.link}</span>Info</a>` : ''}
+        <button class="act" data-evshare><span>${ICON.share}</span>Bagikan</button>
+        ${evHasLoc(e) ? `<button class="act" data-evzoom><span>${ICON.pin}</span>Perbesar</button>` : ''}
+      </div>
+      <ul class="info">
+        <li>${ICON.clock}<div>${esc(d1)}<small>${esc(d2)}</small></div></li>
+        ${evPlace(e) || evHasLoc(e) ? `<li>${ICON.map}<div>${esc(e.tempat || 'Lokasi kegiatan')}${e.alamat ? `<small>${esc(e.alamat)}</small>` : ''}</div></li>` : ''}
+        ${e.penyelenggara ? `<li>${ICON.group}<div>${esc(e.penyelenggara)}<small>Penyelenggara</small></div></li>` : ''}
+        ${evHasLoc(e) && S.all.length ? `<li class="${near ? 'ev-near' : ''}" ${near ? 'data-evnear' : ''}>${ICON.person}<div>${near ? `${near} alumni tinggal dalam radius ${NEAR_KM} km` : `Belum ada alumni terdaftar dalam radius ${NEAR_KM} km`}<small>${near ? 'Ketuk untuk melihat di peta, lalu ajak mereka hadir' : 'Bagikan kegiatan ini ke grup alumni'}</small></div></li>` : ''}
+        ${e.deskripsi ? `<li class="ev-desc">${ICON.text}<div>${esc(e.deskripsi)}</div></li>` : ''}
+      </ul>`;
+  }
   function viewDetail() {
     const a = S.all.find((x) => x.id === S.selected); if (!a) return '';
     const col = unitColor(mainUnit(a)); const mine = S.mine && S.mine.id === a.id;
@@ -409,8 +545,18 @@
   }
 
   function bindRows() {
-    $$('.row', body).forEach((b) => b.addEventListener('click', () => openDetail(+b.dataset.id, true)));
-    $$('[data-go]', body).forEach((b) => b.addEventListener('click', () => setView(b.dataset.go)));
+    $$('.row[data-id]', body).forEach((b) => b.addEventListener('click', () => openDetail(+b.dataset.id, true)));
+    $$('[data-ev]', body).forEach((b) => b.addEventListener('click', () => openEvent(+b.dataset.ev, true)));
+    $$('[data-go]', body).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); setView(b.dataset.go); }));
+    const ev = S.view === 'event' && S.events.find((x) => x.id === S.selEvent);
+    if (ev) {
+      $('[data-evshare]', body).onclick = () => shareEvent(ev);
+      const z = $('[data-evzoom]', body); if (z) z.onclick = () => flyTo(ev, 16);
+      const n = $('[data-evnear]', body); if (n) n.onclick = () => {
+        const r = NEAR_KM * 1000, c = L.latLng(ev.lat, ev.lng);
+        setView('explore'); map.flyToBounds(c.toBounds(2 * r), { duration: .8, paddingTopLeft: isDesktop() ? [500, 60] : [20, 140], paddingBottomRight: isDesktop() ? [20, 20] : [20, 160] });
+      };
+    }
     const more = $('[data-more]', body); if (more) more.onclick = () => { S.listLimit += 60; const st = body.scrollTop; renderView(); body.scrollTop = st; };
     $$('.bar[data-f]', body).forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.f, v = b.dataset.v; S.filters[k] = new Set([v]); applyFilters(); fitToFiltered(); toast(`Filter: ${v}`);
@@ -437,6 +583,19 @@
       const m = markers.get(id);
       if (m && cluster.hasLayer(m)) cluster.zoomToShowLayer(m, () => flyTo(a)); else flyTo(a);
     }
+  }
+  function openEvent(id, fly) {
+    const e = S.events.find((x) => x.id === id); if (!e) return;
+    S.selEvent = id;
+    setView('event'); renderEventMarkers();
+    history.replaceState(null, '', '#k=' + id);
+    if (fly && evHasLoc(e)) flyTo(e, Math.max(map.getZoom(), 13));
+  }
+  function shareEvent(e) {
+    const url = location.origin + location.pathname + '#k=' + e.id;
+    const text = `${e.judul} — ${evWhen(e)[0]}${e.tempat ? ', ' + e.tempat : ''}`;
+    if (navigator.share) navigator.share({ title: e.judul, text, url }).catch(() => {});
+    else copy(text + '\n' + url).then(() => toast('Tautan kegiatan disalin'));
   }
   function shareLink(id) {
     const url = location.origin + location.pathname + (id ? '#a=' + id : '');
@@ -685,12 +844,16 @@
     const v = q.value.trim();
     if (!v) { sug.classList.add('hidden'); return; }
     const hits = S.filtered.slice(0, 6);
-    sug.innerHTML = hits.map((a) => `<button class="sg-item" data-id="${a.id}"><span class="sg-ico" style="background:${unitColor(mainUnit(a))};color:#fff">${ICON.person}</span>
+    const lv = v.toLowerCase();
+    const evHits = S.events.filter((e) => evUpcoming(e) && [e.judul, e.jenis, e.tempat, e.alamat].some((x) => x && x.toLowerCase().includes(lv))).slice(0, 2);
+    sug.innerHTML = evHits.map((e) => `<button class="sg-item" data-ev="${e.id}"><span class="sg-ico" style="background:${evColor(e)};color:#fff">${ICON.cal}</span>
+        <span><b>${esc(e.judul)}</b><small>${esc(e.jenis)} · ${esc(fmtD(e.mulai, { day: 'numeric', month: 'short' }))}${e.tempat ? ' · ' + esc(e.tempat) : ''}</small></span></button>`).join('') + hits.map((a) => `<button class="sg-item" data-id="${a.id}"><span class="sg-ico" style="background:${unitColor(mainUnit(a))};color:#fff">${ICON.person}</span>
         <span><b>${esc(a.nama)}</b><small>${esc(unitText(a))} · Lulus ${a.tahun_lulus} · ${esc(a.kota || (isLN(a) ? a.negara : a.provinsi) || '')}</small></span></button>`).join('') +
       `<button class="sg-item" data-place><span class="sg-ico">${ICON.search}</span><span><b>Cari tempat "${esc(v)}"</b><small>Pindahkan peta ke lokasi ini</small></span></button>` +
       (S.filtered.length ? `<button class="sg-item" data-all><span class="sg-ico">${ICON.group}</span><span><b>Lihat semua ${S.filtered.length} hasil</b><small>Daftar alumni sesuai pencarian</small></span></button>` : '');
     sug.classList.remove('hidden');
     $$('.sg-item[data-id]', sug).forEach((b) => b.onclick = () => { sug.classList.add('hidden'); q.blur(); openDetail(+b.dataset.id, true); });
+    $$('.sg-item[data-ev]', sug).forEach((b) => b.onclick = () => { sug.classList.add('hidden'); q.blur(); openEvent(+b.dataset.ev, true); });
     const all = $('[data-all]', sug); if (all) all.onclick = () => { sug.classList.add('hidden'); q.blur(); setView('list'); };
     $('[data-place]', sug).onclick = () => searchPlace(v);
   }
@@ -745,15 +908,24 @@
   map.on('moveend', onMoveEnd);
   window.addEventListener('resize', updateFab);
 
+  // Tautan bagikan (#a=… alumni, #k=… kegiatan): diingat sebelum setView('explore') menghapus hash
+  let startHash = location.hash;
   function enterApp() {
     $('#app').setAttribute('aria-hidden', 'false');
     map.invalidateSize();
-    const m = location.hash.match(/a=(\d+)/);
-    if (m) { openDetail(+m[1], true); return; }
+    const h = startHash; startHash = '';
+    if (h && !S.ready) { firstLoad.then(() => openFromHash(h)); return; }
+    if (openFromHash(h)) return;
     if (S.all.length && !filterActive()) {
       const b = L.latLngBounds(S.all.map((a) => [a.lat, a.lng]));
       map.flyToBounds(b, { padding: [40, 40], maxZoom: 9, duration: 2.2, easeLinearity: 0.15, paddingTopLeft: isDesktop() ? [500, 80] : [30, 130], paddingBottomRight: isDesktop() ? [40, 40] : [30, 200] });
     }
+  }
+  function openFromHash(h) {
+    const m = h.match(/a=(\d+)/), k = h.match(/k=(\d+)/);
+    if (m && S.all.some((a) => a.id === +m[1])) { openDetail(+m[1], true); return true; }
+    if (k && S.events.some((e) => e.id === +k[1])) { openEvent(+k[1], true); return true; }
+    return false;
   }
   window.Intro.onStart = enterApp;
   // Pembuka: posisikan peta aplikasi tepat di atas Indonesia agar peta intro bisa "menyusut" ke sana
@@ -771,7 +943,8 @@
   };
 
   setView('explore');
-  load().then(() => {
+  const firstLoad = load().then(() => { S.ready = true; });
+  firstLoad.then(() => {
     window.__alumniPts = S.all.map((a) => [a.lat, a.lng]);
     window.dispatchEvent(new CustomEvent('alumni:data', { detail: window.__alumniPts }));
     if ($('#intro').classList.contains('hidden')) enterApp();
