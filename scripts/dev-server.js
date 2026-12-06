@@ -28,6 +28,7 @@ if (!process.env.DATABASE_URL) {
 
 const routes = {
   '/api/alumni': (await import('../api/alumni.js')).default,
+  '/api/kegiatan': (await import('../api/kegiatan.js')).default,
   '/api/config': (await import('../api/config.js')).default,
   '/api/admin': (await import('../api/admin.js')).default
 };

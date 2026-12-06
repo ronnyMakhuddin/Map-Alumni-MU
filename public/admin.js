@@ -20,7 +20,7 @@
   const COLS = ['nama', 'tahun_masuk', 'tahun_lulus', 'unit', 'unit_nonformal', 'asrama', 'negara', 'provinsi', 'kota', 'pekerjaan', 'instansi', 'whatsapp', 'lat', 'lng', 'lokasi_samar'];
 
   const S = {
-    key: null, tab: 'data', rows: [], settings: null,
+    key: null, tab: 'data', rows: [], settings: null, events: null, evQ: '', evStatus: 'semua',
     q: '', status: 'semua', unit: '', sort: { k: 'created_at', dir: -1 }, page: 0, per: 50, sel: new Set()
   };
   try { S.key = sessionStorage.getItem('mu_admin_key'); } catch (e) {}
@@ -78,6 +78,7 @@
   $('#btnNav').onclick = () => $('#sidenav').classList.toggle('open');
   function render() {
     if (S.tab === 'data') renderData();
+    if (S.tab === 'kegiatan') renderEvents();
     if (S.tab === 'unit') renderListEditor('unit');
     if (S.tab === 'asrama') renderListEditor('asrama');
     if (S.tab === 'pengaturan') renderSettings();
@@ -261,6 +262,140 @@
         else { await api('r=alumni', { method: 'POST', body: d }); }
         closeModal(); await loadAll(); renderData(); toast(r ? 'Perubahan disimpan.' : 'Alumni ditambahkan.');
       } catch (e) { $('#fErr').textContent = e.message; btn.disabled = false; }
+    };
+  }
+
+  // ---------------- KEGIATAN ----------------
+  const JENIS = ['Haul', 'Reuni', 'Kajian', 'Halal bihalal', 'Lainnya'];
+  const JENIS_WARNA = { Haul: '#8E24AA', Reuni: '#E8710A', Kajian: '#0B8043', 'Halal bihalal': '#1A73E8', Lainnya: '#5F6368' };
+  const evEnd = (e) => new Date(e.selesai || new Date(new Date(e.mulai).getTime() + 4 * 3600e3));
+  const isUp = (e) => evEnd(e) >= new Date();
+  // nilai <input type=datetime-local> dalam zona waktu perangkat
+  const toLocalInput = (v) => { if (!v) return ''; const d = new Date(v); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+  const fmtWhen = (v) => new Date(v).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  async function loadEvents() { const j = await api('r=kegiatan'); S.events = (j.data || []).map((e) => ({ ...e, id: +e.id })); }
+  async function renderEvents() {
+    if (!S.events) {
+      $('#content').innerHTML = '<p class="empty">Memuat kegiatan…</p>';
+      try { await loadEvents(); } catch (e) { $('#content').innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+      if (S.tab !== 'kegiatan') return;
+    }
+    const up = S.events.filter((e) => e.tampil && isUp(e)).length;
+    $('#content').innerHTML = `
+      <h2 class="title">Kegiatan</h2><p class="sub">Agenda haul, reuni, kajian, dan kegiatan alumni lainnya. Kegiatan yang akan datang tampil sebagai penanda kalender di peta dan di menu Kegiatan.</p>
+      <div class="cards">
+        <button class="stat" data-st="semua"><b>${S.events.length}</b><small>Total kegiatan</small></button>
+        <button class="stat" data-st="akan"><b>${up}</b><small>Akan datang (tampil)</small></button>
+        <button class="stat" data-st="lewat"><b>${S.events.filter((e) => !isUp(e)).length}</b><small>Sudah berlangsung</small></button>
+        <button class="stat" data-st="sembunyi"><b>${S.events.filter((e) => !e.tampil).length}</b><small>Disembunyikan</small></button>
+      </div>
+      <div class="panel">
+        <div class="toolbar">
+          <label class="search">${I.search}<input id="eq" placeholder="Cari judul, tempat, penyelenggara…" value="${esc(S.evQ)}" /></label>
+          <select class="sel" id="eStatus"><option value="semua">Semua</option><option value="akan">Akan datang</option><option value="lewat">Sudah berlangsung</option><option value="sembunyi">Disembunyikan</option></select>
+          <span class="spacer"></span>
+          <button class="btn primary" id="btnNewEv">${I.add}Tambah kegiatan</button>
+        </div>
+        <div id="evArea"></div>
+      </div>`;
+    $('#eStatus').value = S.evStatus;
+    let t = 0;
+    $('#eq').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { S.evQ = e.target.value; renderEventTable(); }, 150); });
+    $('#eStatus').onchange = (e) => { S.evStatus = e.target.value; renderEventTable(); };
+    $$('[data-st]').forEach((b) => b.onclick = () => { S.evStatus = b.dataset.st; $('#eStatus').value = S.evStatus; renderEventTable(); });
+    $('#btnNewEv').onclick = () => editEvent(null);
+    renderEventTable();
+  }
+  function renderEventTable() {
+    const q = S.evQ.trim().toLowerCase();
+    const st = S.evStatus;
+    const list = S.events.filter((e) =>
+      (st === 'semua' || (st === 'akan' ? isUp(e) : st === 'lewat' ? !isUp(e) : !e.tampil)) &&
+      (!q || [e.judul, e.jenis, e.tempat, e.alamat, e.penyelenggara].some((v) => v && v.toLowerCase().includes(q))));
+    // akan datang: paling dekat dulu; sudah lewat: paling baru dulu
+    list.sort((a, b) => (isUp(a) !== isUp(b) ? (isUp(a) ? -1 : 1) : isUp(a) ? new Date(a.mulai) - new Date(b.mulai) : new Date(b.mulai) - new Date(a.mulai)));
+    $('#evArea').innerHTML = list.length ? `<div class="table-wrap"><table>
+      <thead><tr><th class="nosort">Kegiatan</th><th class="nosort">Jenis</th><th class="nosort">Waktu</th><th class="nosort">Tempat</th><th class="nosort">Status</th><th class="nosort"></th></tr></thead>
+      <tbody>${list.map((e) => `<tr data-id="${e.id}">
+        <td class="nm"><b>${esc(e.judul)}</b><small>${esc(e.penyelenggara || '—')}</small></td>
+        <td><span class="dot" style="background:${JENIS_WARNA[e.jenis] || '#5F6368'}"></span>${esc(e.jenis)}</td>
+        <td>${esc(fmtWhen(e.mulai))}${e.selesai ? `<br><small style="color:var(--muted)">s/d ${esc(fmtWhen(e.selesai))}</small>` : ''}</td>
+        <td>${esc([e.tempat, e.alamat].filter(Boolean).join(', ') || '—')}${e.lat == null ? '<br><small class="bad">Tanpa titik peta</small>' : ''}</td>
+        <td>${!e.tampil ? '<span class="chip off">Disembunyikan</span>' : isUp(e) ? '<span class="chip ok">Akan datang</span>' : '<span class="chip past">Selesai</span>'}</td>
+        <td><div class="row-acts"><button class="icon-btn" data-edit title="Ubah">${I.edit}</button><button class="icon-btn danger" data-del title="Hapus">${I.del}</button></div></td></tr>`).join('')}</tbody></table></div>`
+      : `<p class="empty">${S.events.length ? 'Tidak ada kegiatan yang cocok.' : 'Belum ada kegiatan. Klik "Tambah kegiatan" untuk membuat agenda haul, reuni, atau kajian.'}</p>`;
+    $$('#evArea tr[data-id]').forEach((tr) => {
+      const e = S.events.find((x) => x.id === +tr.dataset.id);
+      $('[data-edit]', tr).onclick = () => editEvent(e);
+      $('[data-del]', tr).onclick = async () => {
+        if (!confirm(`Hapus kegiatan "${e.judul}"?`)) return;
+        try { await api('r=kegiatan&id=' + e.id, { method: 'DELETE' }); S.events = S.events.filter((x) => x.id !== e.id); renderEvents(); toast('Kegiatan dihapus.'); }
+        catch (x) { toast(x.message); }
+      };
+    });
+  }
+  function editEvent(ev) {
+    const e = ev || { jenis: 'Reuni', tampil: true };
+    const pon = S.settings && S.settings.lokasi_pondok;
+    openModal(`<div class="m-head"><h3>${ev ? 'Ubah kegiatan' : 'Tambah kegiatan'}</h3><button class="icon-btn" data-x>${I.close}</button></div>
+      <form class="m-body" id="fEv" novalidate>
+        <div class="field"><label>Judul kegiatan *</label><input name="judul" maxlength="140" value="${esc(e.judul || '')}" placeholder="mis. Reuni Akbar Alumni Angkatan 2010" required /></div>
+        <div class="grid3">
+          <div class="field"><label>Jenis *</label><select name="jenis">${JENIS.map((j) => `<option ${e.jenis === j ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
+          <div class="field"><label>Mulai *</label><input type="datetime-local" name="mulai" value="${toLocalInput(e.mulai)}" /></div>
+          <div class="field"><label>Selesai</label><input type="datetime-local" name="selesai" value="${toLocalInput(e.selesai)}" /></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Nama tempat</label><input name="tempat" maxlength="160" value="${esc(e.tempat || '')}" placeholder="mis. Aula Utama Pondok" /></div>
+          <div class="field"><label>Alamat / kota</label><input name="alamat" maxlength="240" value="${esc(e.alamat || '')}" /></div>
+        </div>
+        <div class="locsearch"><input id="evLocQ" placeholder="Cari lokasi di peta (nama tempat, kota)…" />
+          <button type="button" class="btn outline" id="evLocGo">Cari</button>
+          ${pon ? '<button type="button" class="btn text" id="evLocPondok">Lokasi pondok</button>' : ''}</div>
+        <div class="minimap" id="mm"></div><p class="hint">Klik peta untuk menentukan titik kegiatan. Kosongkan koordinat bila kegiatan daring.</p>
+        <div class="grid2">
+          <div class="field"><label>Latitude</label><input name="lat" inputmode="decimal" value="${e.lat ?? ''}" /></div>
+          <div class="field"><label>Longitude</label><input name="lng" inputmode="decimal" value="${e.lng ?? ''}" /></div>
+          <div class="field"><label>Penyelenggara</label><input name="penyelenggara" maxlength="120" value="${esc(e.penyelenggara || '')}" placeholder="mis. Pengurus Pusat IKAMU" /></div>
+          <div class="field"><label>WhatsApp narahubung</label><input name="kontak" maxlength="20" value="${esc(e.kontak || '')}" placeholder="08…" /></div>
+        </div>
+        <div class="field"><label>Tautan info / pendaftaran</label><input name="tautan" maxlength="300" value="${esc(e.tautan || '')}" placeholder="https://…" /></div>
+        <div class="field"><label>Keterangan</label><textarea name="deskripsi" maxlength="2000" placeholder="Susunan acara, dress code, iuran, dan lain-lain">${esc(e.deskripsi || '')}</textarea></div>
+        <label class="check"><input type="checkbox" name="tampil" ${e.tampil === false ? '' : 'checked'} /><span>Tampilkan di peta<small>Hapus centang untuk menyimpan sebagai draf.</small></span></label>
+        <p class="err" id="fErr"></p>
+      </form>
+      <div class="m-foot"><button class="btn text" data-x>Batal</button><button class="btn primary" id="fSave">Simpan</button></div>`);
+    const f = $('#fEv');
+    killMM();
+    S.mm = miniMap($('#mm'), parseFloat(e.lat), parseFloat(e.lng), (la, ln) => { f.lat.value = la.toFixed(6); f.lng.value = ln.toFixed(6); });
+    const sync = () => S.mm && S.mm.set(parseFloat(f.lat.value), parseFloat(f.lng.value));
+    f.lat.onchange = sync; f.lng.onchange = sync;
+    const setLoc = (la, ln) => { f.lat.value = (+la).toFixed(6); f.lng.value = (+ln).toFixed(6); sync(); };
+    const pb = $('#evLocPondok'); if (pb) pb.onclick = () => { setLoc(pon.lat, pon.lng); if (!f.tempat.value) f.tempat.value = pon.label || ''; };
+    const search = async () => {
+      const v = $('#evLocQ').value.trim() || [f.tempat.value, f.alamat.value].filter(Boolean).join(', ');
+      if (!v) return;
+      try {
+        const j = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=id&q=${encodeURIComponent(v)}`).then((r) => r.json());
+        if (!j.length) return toast('Lokasi tidak ditemukan. Klik langsung di peta.');
+        setLoc(j[0].lat, j[0].lon);
+        if (!f.alamat.value) f.alamat.value = j[0].display_name.split(',').slice(0, 3).join(',').trim();
+      } catch (x) { toast('Pencarian lokasi gagal.'); }
+    };
+    $('#evLocGo').onclick = search;
+    $('#evLocQ').addEventListener('keydown', (x) => { if (x.key === 'Enter') { x.preventDefault(); search(); } });
+    $('#fSave').onclick = async () => {
+      const d = Object.fromEntries(new FormData(f).entries());
+      d.tampil = f.tampil.checked;
+      if (!d.mulai) { $('#fErr').textContent = 'Tanggal dan jam mulai wajib diisi.'; return; }
+      d.mulai = new Date(d.mulai).toISOString();
+      d.selesai = d.selesai ? new Date(d.selesai).toISOString() : null;
+      const btn = $('#fSave'); btn.disabled = true;
+      try {
+        if (ev) await api('r=kegiatan&id=' + ev.id, { method: 'PUT', body: d });
+        else await api('r=kegiatan', { method: 'POST', body: d });
+        closeModal(); await loadEvents(); renderEvents(); toast(ev ? 'Perubahan disimpan.' : 'Kegiatan ditambahkan.');
+      } catch (x) { $('#fErr').textContent = x.message; btn.disabled = false; }
     };
   }
 

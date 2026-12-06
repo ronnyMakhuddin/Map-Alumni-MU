@@ -170,7 +170,7 @@ html.no-prop .intro.landed .imap { animation: fadeIn 1s ease forwards; }
 
 .topbar { position: absolute; z-index: 1000; top: calc(10px + env(safe-area-inset-top, 0px)); left: 0; right: 0; pointer-events: none; }
 .topbar > * { pointer-events: auto; }
-.searchbox { position: relative; margin: 0 12px; height: 48px; display: flex; align-items: center; gap: 2px; padding: 0 4px 0 4px;
+.searchbox { position: relative; z-index: 5; margin: 0 12px; height: 48px; display: flex; align-items: center; gap: 2px; padding: 0 4px 0 4px;
   background: #fff; border-radius: 24px; box-shadow: var(--shadow-1); }
 .searchbox input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: 16px; color: var(--g-text); padding: 0 4px; }
 .searchbox input::placeholder { color: var(--g-muted); }
@@ -376,6 +376,33 @@ html.no-prop .intro.landed .imap { animation: fadeIn 1s ease forwards; }
 .cl { display: grid; place-items: center; border-radius: 50%; color: #fff; font-weight: 700; font-family: Roboto, sans-serif;
   background: rgba(11,128,67,.92); box-shadow: 0 0 0 5px rgba(11,128,67,.25), 0 1px 3px rgba(0,0,0,.3); border: 2px solid #fff; }
 .me-dot { width: 18px; height: 18px; border-radius: 50%; background: #1A73E8; border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.15), 0 1px 4px rgba(0,0,0,.3); }
+
+/* kegiatan */
+.nav-ico { position: relative; }
+.nav-dot { position: absolute; top: 3px; right: 14px; width: 8px; height: 8px; border-radius: 50%; background: #D93025; border: 2px solid #fff; box-sizing: content-box; }
+.ev-date { flex: none; width: 44px; height: 48px; border-radius: 10px; overflow: hidden; background: #fff; border: 1px solid var(--g-line); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ev-date small { display: block; width: 100%; background: var(--c); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-transform: uppercase; letter-spacing: .04em; }
+.ev-date b { display: block; font-size: 19px; font-weight: 500; line-height: 30px; color: var(--g-text); }
+.ev-date.big { position: absolute; z-index: 1; left: 16px; bottom: -28px; width: 72px; height: 78px; border: 4px solid #fff; border-radius: 16px; box-shadow: var(--shadow-1); }
+.ev-date.big small { font-size: 13px; line-height: 24px; }
+.ev-date.big b { font-size: 30px; line-height: 46px; }
+.ev-hero { background: radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--c) 55%, #1A3170), var(--navy-800)); }
+.ev-row.past { opacity: .62; }
+.ev-group { margin: 8px 16px 0; }
+.ev-banner { display: flex; gap: 12px; align-items: center; width: calc(100% - 32px); margin: 2px 16px 12px; padding: 10px 12px; text-align: left; border-radius: 12px; background: #FFF8E1; border: 1px solid #F6E3A1; }
+.ev-banner:hover { background: #FFF3CC; }
+.ev-banner .row-main b { font-size: 15px; }
+.ev-kicker { display: block; color: #B06000; font-size: 12px; font-weight: 500; }
+.ev-more { flex: none; font-size: 12px; font-weight: 500; color: var(--g-blue); text-align: right; line-height: 1.3; padding: 4px 0 4px 8px; }
+.info li.ev-near { cursor: pointer; }
+.info li.ev-near:hover { background: #F8F9FA; }
+.info li.ev-desc { align-items: flex-start; white-space: pre-line; }
+.ev-pin { position: relative; width: 36px; height: 40px; border-radius: 9px; background: #fff; border: 2px solid var(--c); box-shadow: 0 2px 5px rgba(0,0,0,.35); text-align: center; font-family: Roboto, sans-serif; transform-origin: 50% 100%; transition: transform .15s; }
+.ev-pin::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -5px; border: 5px solid transparent; border-top-color: var(--c); }
+.ev-pin small { display: block; border-radius: 6px 6px 0 0; background: var(--c); color: #fff; font-size: 9px; font-weight: 700; line-height: 13px; text-transform: uppercase; }
+.ev-pin b { display: block; font-size: 15px; font-weight: 700; line-height: 23px; color: #202124; }
+.ev-pin.sel { transform: scale(1.25); }
+.ev-pin.past { filter: grayscale(.6); }
 
 /* ================= DESKTOP ================= */
 @media (min-width: 900px) {

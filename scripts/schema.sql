@@ -24,5 +24,26 @@ create table if not exists peta_alumni.alumni (
 );
 create index if not exists alumni_approved_idx on peta_alumni.alumni (approved, tahun_lulus);
 
+-- Agenda kegiatan alumni (haul, reuni, kajian, …), dikelola dari halaman admin
+create table if not exists peta_alumni.kegiatan (
+  id bigserial primary key,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  judul text not null check (char_length(judul) between 3 and 140),
+  jenis text not null check (char_length(jenis) <= 40),
+  mulai timestamptz not null,
+  selesai timestamptz,
+  tempat text check (char_length(tempat) <= 160),
+  alamat text check (char_length(alamat) <= 240),
+  lat double precision check (lat between -90 and 90),
+  lng double precision check (lng between -180 and 180),
+  penyelenggara text check (char_length(penyelenggara) <= 120),
+  kontak text check (char_length(kontak) <= 20),
+  tautan text check (char_length(tautan) <= 300),
+  deskripsi text check (char_length(deskripsi) <= 2000),
+  tampil boolean not null default true
+);
+create index if not exists kegiatan_mulai_idx on peta_alumni.kegiatan (tampil, mulai);
+
 -- Moderasi: sembunyikan data tanpa menghapus
 -- update peta_alumni.alumni set approved = false where id = 123;
