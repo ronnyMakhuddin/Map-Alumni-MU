@@ -143,17 +143,19 @@
     return L.divIcon({ className: '', iconSize: [36, 46], iconAnchor: [18, 46],
       html: `<div class="ev-pin${sel ? ' sel' : ''}${evUpcoming(e) ? '' : ' past'}" style="--c:${evColor(e)}"><small>${esc(fmtD(e.mulai, { month: 'short' }))}</small><b>${e.mulai.getDate()}</b></div>` });
   }
-  // Di peta: kegiatan yang akan datang, ditambah kegiatan lampau yang sedang dibuka
+  // Di peta: hanya kegiatan yang akan datang / sedang berlangsung. Kegiatan yang sudah selesai tidak ditampilkan.
   function renderEventMarkers() {
     eventLayer.clearLayers();
     for (const e of S.events) {
-      if (!evHasLoc(e) || !(evUpcoming(e) || S.selEvent === e.id)) continue;
+      if (!evHasLoc(e) || !evUpcoming(e)) continue;
       L.marker([e.lat, e.lng], { icon: evIcon(e, S.selEvent === e.id), zIndexOffset: S.selEvent === e.id ? 1300 : 1100, title: e.judul })
         .on('click', () => openEvent(e.id, false)).addTo(eventLayer);
     }
     const soon = S.events.some((e) => evUpcoming(e) && e.mulai - Date.now() < 30 * 864e5);
     $('#evDot').classList.toggle('hidden', !soon);
   }
+  // Kegiatan yang selesai saat halaman masih terbuka ikut hilang dari peta
+  setInterval(() => { if (S.events.length) renderEventMarkers(); }, 60e3);
   function normEvent(e) {
     return { ...e, id: +e.id, mulai: new Date(e.mulai), selesai: e.selesai ? new Date(e.selesai) : null,
       lat: e.lat == null ? NaN : +e.lat, lng: e.lng == null ? NaN : +e.lng };
@@ -504,12 +506,12 @@
     return `<div class="detail-hero ev-hero" style="--c:${evColor(e)}"><button class="icon-btn detail-close" data-close>${ICON.close}</button>${dateBadge(e, true)}</div>
       <div class="detail-head"><h2>${esc(e.judul)}</h2><p>${esc(e.jenis)} · ${esc(evRelative(e))}</p></div>
       <div class="actions">
-        ${evHasLoc(e) ? `<a class="act primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}"><span>${ICON.dir}</span>Rute</a>` : ''}
+        ${evHasLoc(e) && evUpcoming(e) ? `<a class="act primary" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lng}"><span>${ICON.dir}</span>Rute</a>` : ''}
         ${up ? `<a class="act" target="_blank" rel="noopener" href="${esc(gcalUrl(e))}"><span>${ICON.calAdd}</span>Kalender</a>` : ''}
         ${wa ? `<a class="act wa" target="_blank" rel="noopener" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent(`Assalamu'alaikum, saya alumni Mamba'ul Ulum. Ingin bertanya tentang ${e.judul}.`)}"><span>${ICON.wa}</span>Narahubung</a>` : ''}
         ${e.tautan ? `<a class="act" target="_blank" rel="noopener" href="${esc(e.tautan)}"><span>${ICON.link}</span>Info</a>` : ''}
         <button class="act" data-evshare><span>${ICON.share}</span>Bagikan</button>
-        ${evHasLoc(e) ? `<button class="act" data-evzoom><span>${ICON.pin}</span>Perbesar</button>` : ''}
+        ${evHasLoc(e) && evUpcoming(e) ? `<button class="act" data-evzoom><span>${ICON.pin}</span>Perbesar</button>` : ''}
       </div>
       <ul class="info">
         <li>${ICON.clock}<div>${esc(d1)}<small>${esc(d2)}</small></div></li>
@@ -589,7 +591,7 @@
     S.selEvent = id;
     setView('event'); renderEventMarkers();
     history.replaceState(null, '', '#k=' + id);
-    if (fly && evHasLoc(e)) flyTo(e, Math.max(map.getZoom(), 13));
+    if (fly && evHasLoc(e) && evUpcoming(e)) flyTo(e, Math.max(map.getZoom(), 13));
   }
   function shareEvent(e) {
     const url = location.origin + location.pathname + '#k=' + e.id;
